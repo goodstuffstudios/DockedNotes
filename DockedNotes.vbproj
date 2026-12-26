@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<OutputType>WinExe</OutputType>
+		<TargetFramework>net8.0-windows</TargetFramework>
+		<UseWindowsForms>true</UseWindowsForms>
+		<RootNamespace>DockedNotes</RootNamespace>
+		<AssemblyName>DockedNotes</AssemblyName>
+		<StartupObject>DockedNotes.Program</StartupObject>
+		<OptionStrict>On</OptionStrict>
+		<OptionExplicit>On</OptionExplicit>
+		<OptionInfer>On</OptionInfer>
+		<Product>DockedNotes</Product>
+		<Version>3.2.1</Version>
+		<SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+		<ApplicationIcon>My Project\DockedNotes.ico</ApplicationIcon>
+		<MyType>WindowsFormsWithCustomSubMain</MyType>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<Content Include="My Project\DockedNotes.ico" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<!-- WebP decoding (Google libwebp inside Skia; works without the Windows WebP codec). MIT licensed. -->
+		<PackageReference Include="SkiaSharp" Version="3.119.4" />
+	</ItemGroup>
+
+</Project>

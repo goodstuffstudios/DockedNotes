@@ -1,0 +1,12 @@
+﻿bin/
+obj/
+[Dd]ebug/
+[Rr]elease/
+*.user
+*.suo
+.vs/
+*.cache
+*.log
+publish/
+*.nupkg
+packages/
