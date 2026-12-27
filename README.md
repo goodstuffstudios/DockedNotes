@@ -1,4 +1,6 @@
-﻿# DockedNotes
+<img src="Docs/ico.png" width="112" alt="DockedNotes icon">
+
+ # DockedNotes
 
 A lightweight notes app for Windows that stays hidden until you need it, snaps to any edge or corner of your screen, and slides out of sight when you're done.
 
@@ -22,6 +24,8 @@ A lightweight notes app for Windows that stays hidden until you need it, snaps t
 1. Open `DockedNotes.slnx` in Visual Studio 2022 (17.13 or later, for .slnx support).
 2. Build and run. NuGet restores SkiaSharp automatically; it's used for WebP support.
 
+[Download](https://github.com/goodstuffstudios/DockedNotes/releases/latest) · [Report a problem](https://github.com/goodstuffstudios/DockedNotes/issues) · [Buy me a coffee](https://ko-fi.com/goodstuffstudios)
+
 ## Keyboard shortcuts
 
 | Shortcut | Action |
@@ -35,3 +39,24 @@ A lightweight notes app for Windows that stays hidden until you need it, snaps t
 ## Changelog
 
 See [CHANGES.md](CHANGES.md).
+
+<div align="center">
+  <table>
+    <tr>
+      <td><img src="Docs/DockedNotes%20(1).png" width="420" alt="DockedNotes Desktop 1" /></td>
+      <td><img src="Docs/DockedNotes%20(2).png" width="420" alt="DockedNotes Desktop 2" /></td>
+    </tr>
+    <tr>
+      <td><img src="Docs/DockedNotes%20(3).png" width="420" alt="DockedNotes Desktop 3" /></td>
+      <td><img src="Docs/DockedNotes%20(4).png" width="420" alt="DockedNotes Desktop 4" /></td>
+    </tr>
+    <tr>
+      <td><img src="Docs/DockedNotes%20(5).png" width="420" alt="DockedNotes Desktop 5" /></td>
+      <td><img src="Docs/DockedNotes%20(6).png" width="420" alt="DockedNotes Desktop 6" /></td>
+    </tr>
+    <tr>
+      <td><img src="Docs/DockedNotes%20(7).png" width="420" alt="DockedNotes Desktop 7" /></td>
+      <td><img src="Docs/DockedNotes%20(8).png" width="420" alt="DockedNotes Desktop 8" /></td>
+    </tr>
+  </table>
+</div>
