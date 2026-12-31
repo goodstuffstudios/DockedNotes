@@ -993,7 +993,7 @@ Friend Class TodoView
         _items.Clear()
         If Not File.Exists(path) Then Return
         Try
-            For Each line As String In File.ReadAllLines(path)
+            For Each line As String In NoteCrypto.ReadAllLines(path)
                 Dim m As System.Text.RegularExpressions.Match = LineRx.Match(line)
                 If m.Success Then
                     Dim it As New TodoItem() With {
@@ -1038,7 +1038,7 @@ Friend Class TodoView
                 If Not it.HighlightColor.IsEmpty Then flags &= "|H=" & ToHex(it.HighlightColor)
                 Return "[" & If(it.Checked, "x", " ") & flags & "] " & it.Text.Replace(ControlChars.Lf, ChrW(&H2028))
             End Function)
-        File.WriteAllLines(path, lines)
+        NoteCrypto.WriteAllLines(path, lines)
     End Sub
 
     ' =========================================================
@@ -1706,8 +1706,8 @@ Friend Class ImageView
         Cursor = Cursors.Hand
         Try
             ' ImageCodec reads WebP too. Animated GIFs keep their stream open (_stream),
-            ' animated WebP comes back as a list of frames, and static images as a plain Bitmap.
-            Dim decoded As DecodedImage = ImageCodec.Decode(File.ReadAllBytes(fileName))
+            ' animated WebP comes back As a list Of frames, And static images as a plain Bitmap.
+            Dim decoded As DecodedImage = ImageCodec.Decode(NoteCrypto.ReadAllBytes(fileName))
             _img = decoded.Picture
             _stream = decoded.Stream
             _frames = decoded.Frames
@@ -1859,8 +1859,10 @@ Friend Class ImageView
     Private Sub StartExternalDrag()
         If _img Is Nothing Then Return
         Dim data As New DataObject()
-        If Not String.IsNullOrEmpty(_filePath) AndAlso File.Exists(_filePath) Then
-            data.SetData(DataFormats.FileDrop, New String() {_filePath})
+        ' A protected image is offered as a plain temp copy (emptied when DockedNotes closes).
+        Dim dropPath As String = NoteCrypto.ExportCopy(_filePath)
+        If dropPath IsNot Nothing Then
+            data.SetData(DataFormats.FileDrop, New String() {dropPath})
         End If
         data.SetData(DataFormats.Bitmap, _img)
         data.SetData(DropImport.InternalFormat, "1")     ' dropping it back on a note adds nothing
@@ -2387,11 +2389,27 @@ Friend Class BlockHost
         If Not IO.File.Exists(path) Then Return
         ' Force handle creation BEFORE LoadFile so RichEdit parses RTF even when the card is collapsed
         Dim h As IntPtr = _editor.Handle
+        Dim data As Byte()
         Try
-            _editor.LoadFile(path, RichTextBoxStreamType.RichText)
+            data = NoteCrypto.ReadAllBytes(path)        ' decrypts a protected note; plain files come back as they are
+        Catch ex As NoteUnreadableException
+            ' Protected under another Windows account or password, or damaged. The file is left as it is
+            ' and NoteCrypto won't save over it.
+            _editor.Text = "(This block couldn't be decrypted. Its file was left untouched.)"
+            Return
+        Catch ex As Exception
+            _editor.Clear()
+            Return
+        End Try
+        Try
+            Using ms As New IO.MemoryStream(data)
+                _editor.LoadFile(ms, RichTextBoxStreamType.RichText)
+            End Using
         Catch ex As Exception
             Try
-                _editor.Text = IO.File.ReadAllText(path)
+                Using reader As New IO.StreamReader(New IO.MemoryStream(data), System.Text.Encoding.UTF8, True)
+                    _editor.Text = reader.ReadToEnd()
+                End Using
             Catch ex2 As Exception
                 _editor.Clear()
             End Try
@@ -2485,7 +2503,11 @@ Friend Class BlockHost
             Dim path As String = AppPaths.NotePath(_meta.FileName)
 
             If _editor IsNot Nothing Then
-                _editor.SaveFile(path, RichTextBoxStreamType.RichText)
+                ' Same RTF bytes as SaveFile(path), written in the current protection mode.
+                Using ms As New IO.MemoryStream()
+                    _editor.SaveFile(ms, RichTextBoxStreamType.RichText)
+                    NoteCrypto.WriteAllBytes(path, ms.ToArray())
+                End Using
             ElseIf _todo IsNot Nothing Then
                 _todo.SaveToFile(path)
             End If
@@ -2500,7 +2522,6 @@ Friend Class BlockHost
 
         Return False
     End Function
-
 
     Public Sub DeleteFiles()
         _dirty = False
@@ -2730,27 +2751,58 @@ Friend Class BlockHost
     End Sub
 
     Private Sub ToggleExpanded(fromBottom As Boolean)
+        Dim stack As NoteStack = FindStack()
+
+        ' Show less from the bottom bar: remember where that bar is now, so it stays under the pointer.
+        Dim anchorY As Integer = Integer.MinValue
+        If stack IsNot Nothing AndAlso _expanded AndAlso fromBottom Then anchorY = stack.ClientYOf(Me, ShownBottom)
+
         _expanded = Not _expanded
         LayoutChildren()
         Invalidate()
         RaiseEvent HeightChanged(Me, EventArgs.Empty)      ' the list re-lays out synchronously
         If _editor IsNot Nothing Then _editor.ScrollY = 0
         UpdateScrollBar()
-        If fromBottom AndAlso Not _expanded Then BeginInvoke(New MethodInvoker(AddressOf RevealSelf))
+
+        If stack Is Nothing OrElse Not IsHandleCreated Then Return
+
+        ' Scroll now, before anything is painted, so the list never shows an in-between position.
+        ' Show more: the whole block comes into view (its top if it is taller than the list).
+        ' Show less: the bar stays put, and the collapsed block is never left cut off.
+        If anchorY <> Integer.MinValue Then stack.KeepAt(Me, ShownBottom, anchorY)
+        stack.RevealSpan(Me, 0, ShownBottom)
+
+        ' The list can still settle afterwards: a scroll bar appearing narrows the cards (queued),
+        ' and the text then re-wraps (queued again). Check once more after both have run.
+        Dim wanted As Boolean = _expanded
+        BeginInvoke(New MethodInvoker(
+            Sub()
+                If IsDisposed Then Return
+                BeginInvoke(New MethodInvoker(
+                    Sub()
+                        If IsDisposed OrElse _expanded <> wanted Then Return
+                        stack.RevealSpan(Me, 0, ShownBottom)
+                    End Sub))
+            End Sub))
     End Sub
 
-    ' After collapsing from the bottom bar the block shrinks under the cursor: scroll it back into view.
-    Private Sub RevealSelf()
+    Private Function FindStack() As NoteStack
         Dim p As Control = Parent
         Do While p IsNot Nothing
             Dim st As NoteStack = TryCast(p, NoteStack)
-            If st IsNot Nothing Then
-                st.BringIntoView(Me)
-                Return
-            End If
+            If st IsNot Nothing Then Return st
             p = p.Parent
         Loop
-    End Sub
+        Return Nothing
+    End Function
+
+    ' Bottom of what this block actually shows (its own bars), even when a taller neighbour stretches the row.
+    Private ReadOnly Property ShownBottom As Integer
+        Get
+            If _botBar IsNot Nothing AndAlso _botBar.Visible Then Return _botBar.Bottom
+            Return Height
+        End Get
+    End Property
 
     ' ---- layout ----
 

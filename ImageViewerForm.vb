@@ -96,8 +96,10 @@ Friend Class ImageViewerForm
     Private Sub StartExternalDrag()
         If _pic.Image Is Nothing Then Return
         Dim data As New DataObject()
-        If Not String.IsNullOrEmpty(_filePath) AndAlso File.Exists(_filePath) Then
-            data.SetData(DataFormats.FileDrop, New String() {_filePath})
+        ' A protected image is offered as a plain temp copy (emptied when DockedNotes closes).
+        Dim dropPath As String = NoteCrypto.ExportCopy(_filePath)
+        If dropPath IsNot Nothing Then
+            data.SetData(DataFormats.FileDrop, New String() {dropPath})
         End If
         data.SetData(DataFormats.Bitmap, _pic.Image)
         data.SetData(DropImport.InternalFormat, "1")     ' dropping it back on a note adds nothing

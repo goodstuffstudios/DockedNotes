@@ -195,7 +195,7 @@ Friend Class AboutForm
 
         Heading("Long text")
         Bullets("A text block with a lot of text shows a fixed-height window of it, with a slim scrollbar on the right.",
-            "Click Show more (above or below the text) to expand it, and Show less to fold it back up.",
+            "Click Show more (above or below the text) to expand it and scroll the whole block into view, and Show less to fold it back up without losing your place.",
             "An expanded block stops growing at about two-thirds of the screen height and scrolls inside itself, so it can never push the rest of your notes out of reach.",
             "The mouse wheel scrolls the text inside a folded or very long block; over a block that fits completely, the wheel scrolls the whole list.")
 
@@ -231,14 +231,15 @@ Friend Class AboutForm
         Heading("Docking and snapping")
         Bullets("Use the dock button on the toolbar to snap to a screen edge or corner (click the centre cell to undock).",
             "Drag the window near any edge to snap it into place; DockedNotes remembers your preferred positioning.",
-            "Side docks stretch to full screen height, while top and bottom docks span full width.",
+            "Side docks stretch to full screen height, while top and bottom docks span full width and slide up or down into their edge.",
             "When docked, you can resize the window using any of its open sides.")
 
         Heading("Sliding out of the way")
         Bullets("The arrow button in the title bar slides the note into the screen edge right away.",
             "When the note has slid away, a small round tab with an arrow sits beside it. It stays above every other window, so you can always find it.",
             "Auto-hide at screen edge: a docked window tucks away by itself and slides back out when you hover over its tab or its strip.",
-            "Manual slide-in and slide-out: nothing happens on hover. Click the tab to bring the note back out, or click the grip along its inner edge to slide it away again. The tray icon works too.",
+            "Manual slide-in and slide-out: nothing happens on hover. Click the tab or the strip to bring the note back out, or click the grip along its inner edge to slide it away again. The tray icon works too.",
+            "Choose Click to slide out and Hover to slide out in the settings menu to decide whether the whole strip brings the note back out or only the round tab. With Peek tab only, clicks and hovers on the strip are ignored.",
             "Choose Edge strip width in the settings menu to set how much of the note stays visible when it has slid away, from Hairline to Wide.",
             "In 'Behind other windows' mode, a note that slides out comes up in front of your other windows, then settles back behind them once it slides away again.",
             "Selecting text in another app never pulls a hidden note out, even if your mouse passes over it. Dragging a file or picture onto the tab or the strip does, so you can drop it in.",
@@ -260,15 +261,26 @@ Friend Class AboutForm
         Bullets("Customise your space with six colour themes, rounded corners, and per-note accent colours, backgrounds and text sizes.",
             "Click the gear icon in the title bar to tweak your settings.")
 
+        Heading("Protecting your notes")
+        Bullets("Settings > Protect notes encrypts your notes on disk: their text, to-do lists, images, and the list of notes with their titles. It is off unless you turn it on.",
+            "With my Windows account: nothing changes day to day. Your notes open by themselves while you're signed in to Windows. Anyone who copies the data folder, or signs in as someone else, sees only scrambled data.",
+            "With a password: DockedNotes asks for your password every time it starts, and your notes stay locked until you enter it. If you forget it, your notes can't be recovered, and nobody can reset it. Use Change password... in the same menu to pick a new one.",
+            "Turning protection on or off, or switching between the two, converts the notes you already have in one go. Turning off the password lock asks for your password first.",
+            "Search, copying and saving images, and dragging images out of a note all work as before. A saved or dragged-out image is a normal picture file. For a drag, DockedNotes makes a temporary plain copy and deletes it when it closes.",
+            "If an administrator resets your Windows password (rather than you changing it yourself), notes protected with your Windows account may no longer open. If that could happen to you, choose the password option instead.")
+
         Heading("Your data stays yours")
         Body("Your notes are saved locally as standard .rtf files, .todo checklists, and images, alongside your application settings and index, right here:" & vbLf & AppPaths.Root & vbLf &
          "Nothing is uploaded to the cloud; everything stays on your PC. Back up your notes anytime simply by copying that folder. " &
          "Notes from the earlier EdgeNotes name are copied over automatically the first time DockedNotes starts.")
+        Bullets("With Protect notes on, the note files and the note list are encrypted. settings.json (window position, theme and other settings, no note content) stays readable.",
+            "A backup of a password-protected folder opens on any PC with your password, as long as you copy the whole folder, including protection.json.",
+            "A backup protected with your Windows account only opens under the same Windows account on the same PC. Before you reinstall Windows or move to a new PC, turn protection off or switch to a password, then make your copy.")
 
         BoldText(AppPaths.Root)
 
         Heading("Starting fresh")
-        Body("Go to Settings > Reset DockedNotes to wipe all notes and settings and return the app to its default state. " &
+        Body("Go to Settings > Reset DockedNotes to wipe all notes and settings and return the app to its default state, with protection turned off. " &
          "This action can't be undone.")
 
         Heading("Quick fixes")

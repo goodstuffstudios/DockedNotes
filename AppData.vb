@@ -107,6 +107,14 @@ Friend NotInheritable Class JsonStore
         End Try
     End Sub
 
+    Friend Shared Function FromJson(Of T As Class)(json As String) As T
+        Return JsonSerializer.Deserialize(Of T)(json, Options)
+    End Function
+
+    Friend Shared Function ToJson(Of T)(value As T) As String
+        Return JsonSerializer.Serialize(value, Options)
+    End Function
+
 End Class
 
 Public Class AppSettings
@@ -121,6 +129,11 @@ Public Class AppSettings
     Public Property AutoHide As Boolean = False
     ''' <summary>Slide out/in only with the title-bar button (no hover behaviour).</summary>
     Public Property ManualSlide As Boolean = False
+
+    ''' <summary>When True, only a click on the peek tab (not on the strip) slides a hidden note out.</summary>
+    Public Property StripClickTabOnly As Boolean = False
+    ''' <summary>When True, only hovering the peek tab (not the strip) slides an auto-hidden note out.</summary>
+    Public Property StripHoverTabOnly As Boolean = False
     Public Property RoundedCorners As Boolean = True
     Public Property CloseToTray As Boolean = False
     Public Property RememberPosition As Boolean = True
@@ -191,13 +204,27 @@ End Class
 Public Class NoteIndex
     Public Property Notes As List(Of NoteMeta) = New List(Of NoteMeta)()
 
+    ' The index holds every note's title and first line, so it is protected like the notes.
     Friend Shared Function Load() As NoteIndex
-        Dim i As NoteIndex = JsonStore.Read(Of NoteIndex)(AppPaths.IndexFile)
+        Dim i As NoteIndex = Nothing
+        Try
+            If File.Exists(AppPaths.IndexFile) Then
+                i = JsonStore.FromJson(Of NoteIndex)(NoteCrypto.ReadAllText(AppPaths.IndexFile))
+            End If
+        Catch ex As Exception
+            ' Corrupt or unreadable file: start from an empty list. A file that couldn't be
+            ' decrypted is never saved over (NoteCrypto refuses).
+        End Try
         If i Is Nothing OrElse i.Notes Is Nothing Then i = New NoteIndex()
         Return i
     End Function
 
     Friend Sub Save()
-        JsonStore.Write(AppPaths.IndexFile, Me)
+        Try
+            NoteCrypto.WriteAllText(AppPaths.IndexFile, JsonStore.ToJson(Me))
+        Catch ex As Exception
+            ' Saving must never crash the app; the next change tries again.
+        End Try
     End Sub
+
 End Class

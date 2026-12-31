@@ -802,7 +802,6 @@ Friend Class NoteCard
     End Sub
 
 
-    ''' <summary>Copies an image file into the note folder and adds an image block.</summary>
     Public Function AddImageFromFile(source As String, at As InsertPoint) As Boolean
         If _meta.Locked Then Return False
         EnsureLoaded()
@@ -814,10 +813,10 @@ Friend Class NoteCard
             Dim dest As String = AppPaths.NotePath(bm.FileName)
 
             If copyAsIs Then
-                File.Copy(source, dest, True)
+                NoteCrypto.WriteAllBytes(dest, File.ReadAllBytes(source))
             Else
                 Using img As Image = ImageCodec.DecodeStill(File.ReadAllBytes(source))
-                    img.Save(dest, Imaging.ImageFormat.Png)
+                    NoteCrypto.WriteAllBytes(dest, PngBytes(img))
                 End Using
             End If
             Return InsertImageBlock(bm, at)
@@ -826,11 +825,27 @@ Friend Class NoteCard
         End Try
     End Function
 
-    ''' <summary>
-    ''' Adds an image block from image data (a picture dragged out of a browser, for example).
-    ''' PNG, JPEG, GIF, BMP and WebP data is stored unchanged as {note}_{block}.ext, so
-    ''' animations and quality are kept; anything else is converted to PNG.
-    ''' </summary>
+    Public Function AddImageFromBitmap(bmp As Image, at As InsertPoint) As Boolean
+        If _meta.Locked Then Return False
+        EnsureLoaded()
+        Try
+            Dim bm As BlockMeta = NewBlockMeta(BlockKind.Image, ".png")
+            Directory.CreateDirectory(AppPaths.NotesFolder)
+            NoteCrypto.WriteAllBytes(AppPaths.NotePath(bm.FileName), PngBytes(bmp))
+            Return InsertImageBlock(bm, at)
+        Catch ex As Exception
+            Return False
+        End Try
+    End Function
+
+    ''' <summary>The image as PNG file bytes (written through NoteCrypto so it can be protected).</summary>
+    Private Shared Function PngBytes(img As Image) As Byte()
+        Using ms As New MemoryStream()
+            img.Save(ms, Imaging.ImageFormat.Png)
+            Return ms.ToArray()
+        End Using
+    End Function
+
     Public Function AddImageFromBytes(bytes As Byte(), at As InsertPoint) As Boolean
         If _meta.Locked OrElse bytes Is Nothing OrElse bytes.Length = 0 Then Return False
         EnsureLoaded()
@@ -842,10 +857,10 @@ Friend Class NoteCard
             Dim dest As String = AppPaths.NotePath(bm.FileName)
 
             If copyAsIs Then
-                File.WriteAllBytes(dest, bytes)
+                NoteCrypto.WriteAllBytes(dest, bytes)
             Else
                 Using img As Image = ImageCodec.DecodeStill(bytes)
-                    img.Save(dest, Imaging.ImageFormat.Png)
+                    NoteCrypto.WriteAllBytes(dest, PngBytes(img))
                 End Using
             End If
             Return InsertImageBlock(bm, at)
@@ -865,19 +880,6 @@ Friend Class NoteCard
         Dim stack As NoteStack = TryCast(Parent, NoteStack)
         If stack IsNot Nothing Then stack.BringIntoView(Me)
         Return True
-    End Function
-
-    Public Function AddImageFromBitmap(bmp As Image, at As InsertPoint) As Boolean
-        If _meta.Locked Then Return False
-        EnsureLoaded()
-        Try
-            Dim bm As BlockMeta = NewBlockMeta(BlockKind.Image, ".png")
-            Directory.CreateDirectory(AppPaths.NotesFolder)
-            bmp.Save(AppPaths.NotePath(bm.FileName), Imaging.ImageFormat.Png)
-            Return InsertImageBlock(bm, at)
-        Catch ex As Exception
-            Return False
-        End Try
     End Function
 
     Private Function InsertImageBlock(bm As BlockMeta, at As InsertPoint) As Boolean

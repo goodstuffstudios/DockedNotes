@@ -21,6 +21,10 @@ Public Module Program
                 Return
             End If
 
+            ' Protected notes: ask for the password (password lock) and check the notes can be
+            ' opened before anything is loaded. False = quit without touching any file.
+            If Not NoteCrypto.Startup(AppTheme.Find(AppSettings.Load().ThemeName)) Then Return
+
             Dim form As New DockedNoteForm()
             Dim listener As New Thread(
                 Sub()
@@ -37,6 +41,9 @@ Public Module Program
             listener.Start()
 
             Application.Run(form)
+
+            NoteCrypto.CleanExportCopies()
+
         End Using
     End Sub
 

@@ -266,6 +266,52 @@ Friend Class NoteStack
         End Try
     End Sub
 
+    ' ---- revealing part of a card (Show more / Show less on a long text block) ----
+
+    ''' <summary>Y of point (0, y) of control c, in this list's client coordinates.</summary>
+    Public Function ClientYOf(c As Control, y As Integer) As Integer
+        If c Is Nothing OrElse Not IsHandleCreated OrElse Not c.IsHandleCreated Then Return 0
+        Return PointToClient(c.PointToScreen(New Point(0, y))).Y
+    End Function
+
+    ''' <summary>
+    ''' Scrolls the least amount needed so rows spanTop..spanBottom of control c are fully in view.
+    ''' When the span is taller than the list, its top is shown.
+    ''' </summary>
+    Public Sub RevealSpan(c As Control, spanTop As Integer, spanBottom As Integer)
+        If c Is Nothing OrElse Not IsHandleCreated OrElse Not c.IsHandleCreated OrElse Not Contains(c) Then Return
+        PerformLayout()
+        Dim viewH As Integer = ClientSize.Height
+        If viewH <= 0 Then Return
+        Dim pad As Integer = Dpi.S(8)
+        Dim topY As Integer = ClientYOf(c, spanTop)
+        Dim bottomY As Integer = topY + Math.Max(0, spanBottom - spanTop)
+
+        Dim delta As Integer = 0
+        If bottomY - topY + pad * 2 > viewH Then
+            delta = topY - pad                       ' too tall: show its top
+        ElseIf bottomY > viewH - pad Then
+            delta = bottomY - (viewH - pad)          ' cut off below: scroll down just enough
+        ElseIf topY < pad Then
+            delta = topY - pad                       ' cut off above: scroll up just enough
+        End If
+        ScrollByPixels(delta)
+    End Sub
+
+    ''' <summary>Scrolls so that point (0, y) of control c sits at clientY in the list again.</summary>
+    Public Sub KeepAt(c As Control, y As Integer, clientY As Integer)
+        If c Is Nothing OrElse Not IsHandleCreated OrElse Not c.IsHandleCreated OrElse Not Contains(c) Then Return
+        PerformLayout()
+        ScrollByPixels(ClientYOf(c, y) - clientY)
+    End Sub
+
+    Private Sub ScrollByPixels(delta As Integer)
+        If delta = 0 Then Return
+        Dim current As Integer = -AutoScrollPosition.Y
+        Dim target As Integer = Math.Max(0, current + delta)
+        If target <> current Then AutoScrollPosition = New Point(-AutoScrollPosition.X, target)
+    End Sub
+
     ' Scrolls the list so a point (screen coordinates) is comfortably in view.
     Public Sub RevealScreenPoint(screenPoint As Point)
         If Not IsHandleCreated Then Return

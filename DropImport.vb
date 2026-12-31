@@ -78,10 +78,10 @@ Friend NotInheritable Class DropImport
             Return False
         End Try
     End Function
-
     Private Shared Function CreateHttp() As HttpClient
         Dim c As New HttpClient() With {.Timeout = TimeSpan.FromSeconds(20)}
-        c.DefaultRequestHeaders.UserAgent.ParseAdd("DockedNotes/3.2.1")
+        Dim ver As Version = Reflection.Assembly.GetExecutingAssembly().GetName().Version
+        c.DefaultRequestHeaders.UserAgent.ParseAdd("DockedNotes/" & If(ver Is Nothing, "3.3", ver.ToString(3)))
         Return c
     End Function
 
@@ -288,11 +288,18 @@ Friend NotInheritable Class DropImport
             TrimEnd(IO.Path.DirectorySeparatorChar, IO.Path.AltDirectorySeparatorChar) &
             IO.Path.DirectorySeparatorChar
 
+        ' Plain copies of protected images dragged out of a note live here: not new content either.
+        Dim exportDir As String = IO.Path.GetFullPath(NoteCrypto.ExportFolder).
+            TrimEnd(IO.Path.DirectorySeparatorChar, IO.Path.AltDirectorySeparatorChar) &
+            IO.Path.DirectorySeparatorChar
+
         Return files.Where(
             Function(f)
                 Try
                     If Not File.Exists(f) Then Return False
-                    Return Not IO.Path.GetFullPath(f).StartsWith(notesDir, StringComparison.OrdinalIgnoreCase)
+                    Dim full As String = IO.Path.GetFullPath(f)
+                    Return Not full.StartsWith(notesDir, StringComparison.OrdinalIgnoreCase) AndAlso
+                           Not full.StartsWith(exportDir, StringComparison.OrdinalIgnoreCase)
                 Catch ex As Exception
                     Return False
                 End Try

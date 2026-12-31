@@ -36,6 +36,28 @@ Friend Class EdgeSlideGrip
 
     Public Property AllowResizeEdge As Boolean
 
+    Private _inert As Boolean
+
+    ''' <summary>
+    ''' When True the grip is only a picture: no hover wash, no hand cursor, no tooltip and no click.
+    ''' Used for the strip of a slid-away note when only the peek tab should bring it out.
+    ''' </summary>
+    Public Property Inert As Boolean
+        Get
+            Return _inert
+        End Get
+        Set(value As Boolean)
+            If _inert = value Then Return
+            _inert = value
+            Cursor = If(value, Cursors.Default, Cursors.Hand)
+            SharedTip.SetToolTip(Me, If(value, Nothing, "Slide out / slide back in"))
+            If value Then
+                _hover = False
+                SharedTip.Hide(Me)
+            End If
+            Invalidate()
+        End Set
+    End Property
 
     Public Sub New()
         SetStyle(ControlStyles.UserPaint Or ControlStyles.AllPaintingInWmPaint Or
@@ -164,6 +186,7 @@ Friend Class EdgeSlideGrip
 
     Protected Overrides Sub OnMouseEnter(e As EventArgs)
         MyBase.OnMouseEnter(e)
+        If _inert Then Return
         _hover = True
         Invalidate()
     End Sub
@@ -183,7 +206,7 @@ Friend Class EdgeSlideGrip
     Protected Overrides Sub OnMouseClick(e As MouseEventArgs)
         MyBase.OnMouseClick(e)
         SharedTip.Hide(Me)
-        If e.Button = MouseButtons.Left Then RaiseEvent GripClicked(Me, EventArgs.Empty)
+        If e.Button = MouseButtons.Left AndAlso Not _inert Then RaiseEvent GripClicked(Me, EventArgs.Empty)
     End Sub
 
 

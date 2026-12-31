@@ -72,6 +72,8 @@ Public Class DockedNoteForm
     Private _zFixQueued As Boolean
     Private _miStartup As ToolStripMenuItem
     Private _miManual As ToolStripMenuItem
+    Private _miClickStrip, _miClickTab, _miHoverStrip, _miHoverTab As ToolStripMenuItem
+    Private _hoverMenu As ToolStripMenuItem
     Private _titleRight As Integer
 
     ' Slide-out state
@@ -401,18 +403,31 @@ Public Class DockedNoteForm
         _edgeGrip2.BringToFront()
     End Sub
 
+    ''' True while the note sits fully slid away, so only its strip and the peek tab show.
+    Private Function IsParked() As Boolean
+        If _settings Is Nothing OrElse Not Visible OrElse WindowState <> FormWindowState.Normal Then Return False
+        If Not (_settings.ManualSlide OrElse _settings.AutoHide) Then Return False
+        Dim edge As EdgeSide = GetEdge()
+        Return edge <> EdgeSide.None AndAlso Location = HiddenLocation(edge)
+    End Function
+
     Private Sub UpdatePeekTab()
 
         If _peekTab Is Nothing OrElse _settings Is Nothing Then Return
-        Dim edge As EdgeSide = GetEdge()
-        Dim show As Boolean = Visible AndAlso (_settings.ManualSlide OrElse _settings.AutoHide) AndAlso
-                      edge <> EdgeSide.None AndAlso Location = HiddenLocation(edge)
+        Dim show As Boolean = IsParked()
+
+        ' With "Click to slide out: Peek tab only", the grip in the strip of a slid-away note is
+        ' just a picture. Inside the shown note it stays a button as before.
+        Dim inert As Boolean = show AndAlso _settings.StripClickTabOnly
+        If _edgeGrip IsNot Nothing Then _edgeGrip.Inert = inert
+        If _edgeGrip2 IsNot Nothing Then _edgeGrip2.Inert = inert
+
         If Not show Then
             _peekTab.Hide()
             Return
         End If
         Dim side As GripSide
-        Select Case edge
+        Select Case GetEdge()
             Case EdgeSide.Left : side = GripSide.Right
             Case EdgeSide.Right : side = GripSide.Left
             Case EdgeSide.Top : side = GripSide.Bottom
@@ -513,6 +528,7 @@ Public Class DockedNoteForm
 
     Private Sub EdgeGripClicked(sender As Object, e As EventArgs)
         If _autoHidden OrElse _manualHidden Then
+            If _settings.StripClickTabOnly AndAlso IsParked() Then Return   ' only the peek tab brings it out
             ShowNote()
         Else
             SlideButtonClicked()
@@ -713,7 +729,7 @@ Public Class DockedNoteForm
         Dim legacyText As String = Nothing
         If metas.Count = 0 AndAlso File.Exists(AppPaths.LegacyNote) Then
             Try
-                legacyText = File.ReadAllText(AppPaths.LegacyNote)
+                legacyText = NoteCrypto.ReadAllText(AppPaths.LegacyNote)
             Catch ex As IOException
                 legacyText = Nothing
             End Try
@@ -1397,6 +1413,21 @@ Public Class DockedNoteForm
         Next
         _menu.Items.Add(stripMenu)
 
+        _miClickStrip = New ToolStripMenuItem("Anywhere on the strip")
+        _miClickTab = New ToolStripMenuItem("Peek tab only")
+        AddHandler _miClickStrip.Click, Sub(s, e) Change(Sub() _settings.StripClickTabOnly = False)
+        AddHandler _miClickTab.Click, Sub(s, e) Change(Sub() _settings.StripClickTabOnly = True)
+        Dim clickMenu As New ToolStripMenuItem("Click to slide out")
+        clickMenu.DropDownItems.AddRange(New ToolStripItem() {_miClickStrip, _miClickTab})
+        _menu.Items.Add(clickMenu)
+
+        _miHoverStrip = New ToolStripMenuItem("Anywhere on the strip")
+        _miHoverTab = New ToolStripMenuItem("Peek tab only")
+        AddHandler _miHoverStrip.Click, Sub(s, e) Change(Sub() _settings.StripHoverTabOnly = False)
+        AddHandler _miHoverTab.Click, Sub(s, e) Change(Sub() _settings.StripHoverTabOnly = True)
+        _hoverMenu = New ToolStripMenuItem("Hover to slide out")
+        _hoverMenu.DropDownItems.AddRange(New ToolStripItem() {_miHoverStrip, _miHoverTab})
+        _menu.Items.Add(_hoverMenu)
 
         _miRounded = MenuItem("Rounded corners", Sub() Change(Sub() _settings.RoundedCorners = Not _settings.RoundedCorners))
         _miTaskbar = MenuItem("Show taskbar button", Sub() Change(Sub() _settings.ShowInTaskbar = Not _settings.ShowInTaskbar))
@@ -1405,6 +1436,26 @@ Public Class DockedNoteForm
         _miStartup = MenuItem("Start with Windows", AddressOf ToggleStartup)
         _menu.Items.AddRange(New ToolStripItem() {_miSnap, _miAutoHide, _miManual, _miRounded, _miTaskbar, _miCloseTray, _miRemember, _miStartup})
         _menu.Items.Add(New ToolStripSeparator())
+
+        ' protect notes submenu
+        Dim protectMenu As New ToolStripMenuItem("Protect notes")
+        Dim miProtectOff As New ToolStripMenuItem("Off", Nothing, Sub(s, e) SetProtection(NoteProtection.Off))
+        Dim miProtectWindows As New ToolStripMenuItem("With my Windows account", Nothing,
+                                                      Sub(s, e) SetProtection(NoteProtection.WindowsAccount))
+        Dim miProtectPassword As New ToolStripMenuItem("With a password...", Nothing,
+                                                       Sub(s, e) SetProtection(NoteProtection.Password))
+        Dim miChangePassword As New ToolStripMenuItem("Change password...", Nothing, Sub(s, e) ChangeProtectionPassword())
+        protectMenu.DropDownItems.AddRange(New ToolStripItem() {
+            miProtectOff, miProtectWindows, miProtectPassword, New ToolStripSeparator(), miChangePassword})
+        AddHandler protectMenu.DropDownOpening,
+            Sub(s, e)
+                miProtectOff.Checked = (NoteCrypto.Mode = NoteProtection.Off)
+                miProtectWindows.Checked = (NoteCrypto.Mode = NoteProtection.WindowsAccount)
+                miProtectPassword.Checked = (NoteCrypto.Mode = NoteProtection.Password)
+                miChangePassword.Enabled = (NoteCrypto.Mode = NoteProtection.Password)
+            End Sub
+        _menu.Items.Add(protectMenu)
+
         _menu.Items.Add(MenuItem("Reset DockedNotes...", AddressOf ResetEverything))
         _menu.Items.Add(MenuItem("About DockedNotes...", AddressOf ShowAbout))
         _menu.Items.Add(New ToolStripSeparator())
@@ -1437,6 +1488,11 @@ Public Class DockedNoteForm
         _miCloseTray.Checked = _settings.CloseToTray
         _miRemember.Checked = _settings.RememberPosition
         _miStartup.Checked = StartupManager.IsEnabled()
+        _miClickStrip.Checked = Not _settings.StripClickTabOnly
+        _miClickTab.Checked = _settings.StripClickTabOnly
+        _miHoverStrip.Checked = Not _settings.StripHoverTabOnly
+        _miHoverTab.Checked = _settings.StripHoverTabOnly
+        _hoverMenu.Enabled = _settings.AutoHide AndAlso Not _settings.ManualSlide
         For Each it As ToolStripMenuItem In _choiceItems
             If TypeOf it.Tag Is AppTheme Then
                 it.Checked = DirectCast(it.Tag, AppTheme).Name = _settings.ThemeName
@@ -1673,10 +1729,22 @@ Public Class DockedNoteForm
         If _shownBounds.IsEmpty Then Return EdgeSide.None
         Dim wa As Rectangle = WorkAreaOf(_shownBounds)
         Dim tol As Integer = 2
-        If _shownBounds.Left <= wa.Left + tol Then Return EdgeSide.Left
-        If _shownBounds.Right >= wa.Right - tol Then Return EdgeSide.Right
-        If _shownBounds.Top <= wa.Top + tol Then Return EdgeSide.Top
-        If _shownBounds.Bottom >= wa.Bottom - tol Then Return EdgeSide.Bottom
+        Dim atL As Boolean = _shownBounds.Left <= wa.Left + tol
+        Dim atR As Boolean = _shownBounds.Right >= wa.Right - tol
+        Dim atT As Boolean = _shownBounds.Top <= wa.Top + tol
+        Dim atB As Boolean = _shownBounds.Bottom >= wa.Bottom - tol
+
+        ' A full-width note (Top or Bottom dock) touches the left and right edges too.
+        ' It slides up or down, so for those the top and bottom win.
+        If atL AndAlso atR AndAlso Not (atT AndAlso atB) Then
+            If atT Then Return EdgeSide.Top
+            If atB Then Return EdgeSide.Bottom
+        End If
+
+        If atL Then Return EdgeSide.Left
+        If atR Then Return EdgeSide.Right
+        If atT Then Return EdgeSide.Top
+        If atB Then Return EdgeSide.Bottom
         Return EdgeSide.None
     End Function
 
@@ -1756,13 +1824,17 @@ Public Class DockedNoteForm
         End If
 
         Dim hot As Rectangle = HotZone(edge)
-        Dim inHot As Boolean = trusted AndAlso hot.Contains(mousePos)
-
-        If Not inHot AndAlso trusted AndAlso _peekTab IsNot Nothing AndAlso _peekTab.Visible AndAlso
-           _peekTab.Bounds.Contains(mousePos) Then inHot = True
-
+        Dim onTab As Boolean = trusted AndAlso _peekTab IsNot Nothing AndAlso _peekTab.Visible AndAlso
+                               _peekTab.Bounds.Contains(mousePos)
+        Dim inHot As Boolean = (trusted AndAlso hot.Contains(mousePos)) OrElse onTab
         Dim inWindow As Boolean = trusted AndAlso Bounds.Contains(mousePos)
         Dim over As Boolean = inHot OrElse inWindow
+
+        ' While the note sits fully slid away, the "Peek tab only" choices narrow what counts.
+        ' Once it starts sliding out, the whole note counts again as before.
+        Dim parked As Boolean = IsParked()
+        Dim clickTabOnly As Boolean = parked AndAlso _settings.StripClickTabOnly
+        Dim hoverTabOnly As Boolean = parked AndAlso _settings.StripHoverTabOnly
         Dim target As Point = Location
 
         ' Where did the button that is held now go down? Only a press that began on the note or
@@ -1779,7 +1851,8 @@ Public Class DockedNoteForm
             ' ---- manual mode: only the button / strip click / tray / image drag move the note ----
             If _manualHidden Then
                 target = HiddenLocation(edge)
-                If dropReveal OrElse (trusted AndAlso inHot AndAlso Control.MouseButtons = MouseButtons.Left AndAlso
+                Dim clickHit As Boolean = If(clickTabOnly, onTab, inHot)
+                If dropReveal OrElse (trusted AndAlso clickHit AndAlso Control.MouseButtons = MouseButtons.Left AndAlso
                                       Not heldFromElsewhere) Then
                     _manualHidden = False
                     target = _shownBounds.Location
@@ -1791,8 +1864,10 @@ Public Class DockedNoteForm
             ' ---- hover auto-hide ----
             ' A text selection dragged in from another app is not a hover: the hidden note
             ' ignores it. Image and file drags reveal it straight away.
+            Dim clickOver As Boolean = If(clickTabOnly, onTab, over)
+            If hoverTabOnly Then over = onTab
             If heldFromElsewhere AndAlso _autoHidden AndAlso Not dropReveal Then over = False
-            Dim clickingOrPopup As Boolean = (over AndAlso Control.MouseButtons <> MouseButtons.None AndAlso Not heldFromElsewhere) OrElse
+            Dim clickingOrPopup As Boolean = (clickOver AndAlso Control.MouseButtons <> MouseButtons.None AndAlso Not heldFromElsewhere) OrElse
                                              (NativeMethods.GetCapture() <> IntPtr.Zero) OrElse dropReveal
             Dim isFocused As Boolean = (Form.ActiveForm Is Me) AndAlso Not _passiveActivation AndAlso
                                        (Not _autoHidden OrElse ContainsFocus)
@@ -2007,7 +2082,12 @@ Public Class DockedNoteForm
     Protected Overrides Sub WndProc(ByRef m As Message)
         Select Case m.Msg
             Case NativeMethods.WM_MOUSEACTIVATE
-                ' The user clicked the note: that is a deliberate activation.
+                ' "Click to slide out: Peek tab only": a click on the strip of a slid-away note does
+                ' nothing. The note is not activated and the click is thrown away.
+                If _settings IsNot Nothing AndAlso _settings.StripClickTabOnly AndAlso IsParked() Then
+                    m.Result = New IntPtr(4)   ' MA_NOACTIVATEANDEAT
+                    Return
+                End If
                 _passiveActivation = False
             Case NativeMethods.WM_ACTIVATE
                 Dim state As Integer = CInt(m.WParam.ToInt64() And &HFFFFL)
@@ -2476,6 +2556,99 @@ Public Class DockedNoteForm
                 ' Skip.
             End Try
         Next
+
+        ' Protection goes back to Off (protection.json is removed).
+        NoteCrypto.Reset()
+
+    End Sub
+
+    ' =========================================================
+    ' Protect notes (encryption on disk)
+    ' =========================================================
+
+    Private Sub SetProtection(target As NoteProtection)
+        Dim current As NoteProtection = NoteCrypto.Mode
+        If target = current Then Return
+
+        ' Leaving the password lock needs the password, even though the notes are open.
+        If current = NoteProtection.Password Then
+            Dim allowed As Boolean = RunModal(Function() PasswordForm.Ask(Me, _theme,
+                "Enter your password to turn off the password lock.",
+                {"Password"}, "Continue", "Cancel",
+                Function(v) If(NoteCrypto.CheckPassword(v(0)), Nothing, "That password isn't right.")))
+            If Not allowed Then Return
+        End If
+
+        Dim info As ProtectionInfo = Nothing
+        Dim newKey As Byte() = Nothing
+        Select Case target
+            Case NoteProtection.Off
+                If Not RunModal(Function() ConfirmForm.Ask(Me, _theme,
+                    "Stop protecting your notes?" & vbLf & vbLf &
+                    "They will be stored unencrypted again, so anyone who can open your data folder can read them.",
+                    "Turn off", "Cancel")) Then Return
+                info = New ProtectionInfo() With {.Mode = NoteProtection.Off}
+
+            Case NoteProtection.WindowsAccount
+                If Not RunModal(Function() ConfirmForm.Ask(Me, _theme,
+                    "Protect your notes with your Windows account?" & vbLf & vbLf &
+                    "Notes are encrypted on disk and open by themselves while you're signed in. Anyone who copies " &
+                    "the data folder, or signs in as someone else, sees only scrambled data." & vbLf & vbLf &
+                    "A backup copy of the folder only opens under this Windows account on this PC. Before you " &
+                    "reinstall Windows or move to a new PC, turn protection off or switch to a password.",
+                    "Protect", "Cancel")) Then Return
+                info = New ProtectionInfo() With {.Mode = NoteProtection.WindowsAccount}
+
+            Case NoteProtection.Password
+                Dim chosen As Boolean = RunModal(Function() PasswordForm.Ask(Me, _theme,
+                    "Choose a password for your notes." & vbLf & vbLf &
+                    "DockedNotes asks for it every time it starts. If you forget it, your notes can't be " &
+                    "recovered. Nobody can reset it, not even DockedNotes.",
+                    {"New password", "Type it again"}, "Lock notes", "Cancel",
+                    Function(v)
+                        If v(0).Length < 4 Then Return "Use at least 4 characters."
+                        If v(0) <> v(1) Then Return "The two passwords don't match."
+                        info = NoteCrypto.CreatePasswordInfo(v(0), newKey)
+                        Return Nothing
+                    End Function))
+                If Not chosen Then Return
+        End Select
+
+        ' Everything on disk first, then convert.
+        FlushAll()
+        SaveIndex()
+        Dim unreadable As List(Of String) = NoteCrypto.FindUnreadable()
+        If unreadable.Count > 0 AndAlso Not RunModal(Function() ConfirmForm.Ask(Me, _theme,
+            unreadable.Count.ToString() & " file(s) in your notes folder can't be decrypted right now, so they " &
+            "can't be converted. They will be left exactly as they are." & vbLf & vbLf & "Continue anyway?",
+            "Continue", "Cancel", danger:=True)) Then Return
+
+        Dim message As String = Nothing
+        Cursor = Cursors.WaitCursor
+        Try
+            NoteCrypto.Switch(target, info, newKey, unreadable, message)
+        Finally
+            Cursor = Cursors.Default
+        End Try
+        If Not String.IsNullOrEmpty(message) Then
+            RunModal(Function() MessageBox.Show(Me, message, "DockedNotes", MessageBoxButtons.OK, MessageBoxIcon.Information))
+        End If
+    End Sub
+
+    Private Sub ChangeProtectionPassword()
+        Dim changed As Boolean = RunModal(Function() PasswordForm.Ask(Me, _theme,
+            "Change your notes password." & vbLf & vbLf &
+            "If you forget the new one, your notes can't be recovered.",
+            {"Current password", "New password", "Type it again"}, "Change", "Cancel",
+            Function(v)
+                If v(1).Length < 4 Then Return "Use at least 4 characters for the new password."
+                If v(1) <> v(2) Then Return "The new passwords don't match."
+                Return NoteCrypto.ChangePassword(v(0), v(1))
+            End Function))
+        If changed Then
+            RunModal(Function() MessageBox.Show(Me, "Your password was changed.", "DockedNotes",
+                                                MessageBoxButtons.OK, MessageBoxIcon.Information))
+        End If
     End Sub
 
 
@@ -2681,7 +2854,7 @@ Public Class DockedNoteForm
         Try
             If Not String.IsNullOrEmpty(sourcePath) AndAlso File.Exists(sourcePath) AndAlso
                String.Equals(Path.GetExtension(sourcePath), Path.GetExtension(destPath), StringComparison.OrdinalIgnoreCase) Then
-                File.Copy(sourcePath, destPath, True)
+                File.WriteAllBytes(destPath, NoteCrypto.ReadAllBytes(sourcePath))   ' saved copy is a normal image
             ElseIf fallbackImg IsNot Nothing Then
                 Dim fmt As Imaging.ImageFormat = Imaging.ImageFormat.Png
                 Select Case Path.GetExtension(destPath).ToLowerInvariant()

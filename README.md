@@ -40,6 +40,7 @@ A lightweight notes app for Windows that stays hidden until you need it, snaps t
 
 See [CHANGES.md](CHANGES.md).
 
+<<<<<<< HEAD
 <div align="center">
   <table>
     <tr>
@@ -60,3 +61,8 @@ See [CHANGES.md](CHANGES.md).
     </tr>
   </table>
 </div>
+=======
+## License
+
+MIT. See [LICENSE](LICENSE).
+>>>>>>> 78276bb (DockedNotes 3.4: note encryption, slide-out choices, top and bottom dock fix)

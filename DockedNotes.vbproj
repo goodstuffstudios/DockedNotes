@@ -11,7 +11,7 @@
 		<OptionExplicit>On</OptionExplicit>
 		<OptionInfer>On</OptionInfer>
 		<Product>DockedNotes</Product>
-		<Version>3.2.1</Version>
+		<Version>3.4.0</Version>
 		<SatelliteResourceLanguages>en</SatelliteResourceLanguages>
 		<ApplicationIcon>My Project\DockedNotes.ico</ApplicationIcon>
 		<MyType>WindowsFormsWithCustomSubMain</MyType>
