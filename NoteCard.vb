@@ -548,6 +548,8 @@ Friend Class NoteCard
         _addMenu.Items.Add("Image from file...", Nothing, Sub(s, e) RaiseEvent PickImagesRequested(Me, InsertPoint.AtEnd))
         _addMenu.Items.Add("Image from clipboard", Nothing, Sub(s, e) PasteImageAt(InsertPoint.AtEnd))
         _addMenu.Items.Add("To-do list", Nothing, Sub(s, e) AddTodoBlock(InsertPoint.AtEnd))
+        _addMenu.Items.Add("Code block", Nothing, Sub(s, e) AddFormattedBlock(BlockFormats.Code, InsertPoint.AtEnd))
+        _addMenu.Items.Add("Markdown block", Nothing, Sub(s, e) AddFormattedBlock(BlockFormats.Markdown, InsertPoint.AtEnd))
 
 
 
@@ -629,6 +631,8 @@ Friend Class NoteCard
         AddHandler host.PasteImageRequested, AddressOf Host_PasteImageRequested
         AddHandler host.MoveRequested, AddressOf Host_MoveRequested
         AddHandler host.AddRequested, AddressOf Host_AddRequested
+        AddHandler host.AddFormatRequested, AddressOf Host_AddFormatRequested
+        AddHandler host.ConvertRequested, AddressOf Host_ConvertRequested
         AddHandler host.UnpairRequested, AddressOf Host_UnpairRequested
         AddHandler host.MetaEdited, Sub(s, e) RaiseEvent MetaChanged(Me)
         AddHandler host.SearchRequested, Sub(text) RaiseEvent SearchRequested(text)
@@ -699,6 +703,43 @@ Friend Class NoteCard
     End Sub
 
 
+    Private Sub Host_AddFormatRequested(host As BlockHost, format As String, beside As Boolean)
+        If _meta.Locked Then Return
+        AddFormattedBlock(format, _list.PointNextTo(host, beside))
+    End Sub
+
+    ''' <summary>
+    ''' Turns a text block into a code or Markdown block, or back. The block keeps its file and
+    ''' its place; the file is rewritten in the new format before the block is rebuilt.
+    ''' </summary>
+    Private Sub Host_ConvertRequested(host As BlockHost, format As String)
+        If _meta.Locked OrElse host.Editor Is Nothing Then Return
+        Dim target As String = BlockFormats.Normalize(format)
+        If target = host.Format Then Return
+        If host.HasStyledText() AndAlso Confirm IsNot Nothing Then
+            If Not Confirm.Invoke("Turn this text block into a " & BlockFormats.DisplayName(target) &
+                                  "? Its colours, styles and lists become plain text.") Then Return
+        End If
+        Dim data As Byte() = host.ContentFor(target)
+        If data Is Nothing Then Return
+        Try
+            Directory.CreateDirectory(AppPaths.NotesFolder)
+            NoteCrypto.WriteAllBytes(AppPaths.NotePath(host.Meta.FileName), data)
+        Catch ex As Exception
+            Return                                      ' nothing changed
+        End Try
+        host.DiscardChanges()
+        Dim bm As BlockMeta = host.Meta
+        bm.Format = target
+        If target = BlockFormats.Code AndAlso String.IsNullOrEmpty(bm.Language) Then bm.Language = CodeLanguages.LastUsed
+        Dim fresh As BlockHost = CreateHost(bm)
+        If host.Editor Is _activeEditor Then _activeEditor = Nothing
+        _list.ReplaceHost(host, fresh)
+        host.Dispose()
+        BlocksChanged()
+        If fresh.Editor IsNot Nothing AndAlso Not fresh.IsMarkdown Then fresh.Editor.Focus()
+    End Sub
+
     ''' <summary>
     ''' Something dragged in from another app: each image becomes an image block and each text
     ''' file or text selection a text block, in the order they were dragged, starting at the
@@ -715,7 +756,16 @@ Friend Class NoteCard
                 Case DropItemKind.ImageBytes
                     added = AddImageFromBytes(it.Bytes, at)
                 Case DropItemKind.Text
-                    added = AddTextBlockWithText(it.Text, at)
+                    ' .md files become Markdown blocks and code files code blocks
+                    Dim ext As String = If(String.IsNullOrEmpty(it.SourceFile), "", Path.GetExtension(it.SourceFile))
+                    Dim lang As LanguageDef = CodeLanguages.ForExtension(ext)
+                    If ext.Equals(".md", StringComparison.OrdinalIgnoreCase) OrElse ext.Equals(".markdown", StringComparison.OrdinalIgnoreCase) Then
+                        added = AddFormattedBlockWithText(it.Text, BlockFormats.Markdown, "", at)
+                    ElseIf lang IsNot Nothing Then
+                        added = AddFormattedBlockWithText(it.Text, BlockFormats.Code, lang.Id, at)
+                    Else
+                        added = AddTextBlockWithText(it.Text, at)
+                    End If
                 Case DropItemKind.ImageUrl
                     AddImageFromUrl(it.Url, at)
                     added = True
@@ -778,6 +828,39 @@ Friend Class NoteCard
         Dim stack As NoteStack = TryCast(Parent, NoteStack)
         If stack IsNot Nothing Then stack.BringIntoView(Me)
     End Sub
+
+    ''' <summary>Adds an empty code or Markdown block.</summary>
+    Public Sub AddFormattedBlock(format As String, at As InsertPoint)
+        If _meta.Locked Then Return
+        EnsureLoaded()
+        Dim host As BlockHost = CreateHost(NewFormattedMeta(format, Nothing))
+        _list.AddHost(host, at)
+        BlocksChanged()
+        If host.Editor IsNot Nothing Then host.Editor.Focus()       ' a Markdown block opens its source
+        Dim stack As NoteStack = TryCast(Parent, NoteStack)
+        If stack IsNot Nothing Then stack.BringIntoView(Me)
+    End Sub
+
+    ''' <summary>Adds a code or Markdown block holding dropped text.</summary>
+    Public Function AddFormattedBlockWithText(text As String, format As String, language As String, at As InsertPoint) As Boolean
+        If _meta.Locked OrElse String.IsNullOrEmpty(text) Then Return False
+        EnsureLoaded()
+        Dim host As BlockHost = CreateHost(NewFormattedMeta(format, language))
+        _list.AddHost(host, at)
+        host.SetInitialText(text)              ' marks the block dirty, so it is saved as usual
+        BlocksChanged()
+        Dim stack As NoteStack = TryCast(Parent, NoteStack)
+        If stack IsNot Nothing Then stack.BringIntoView(Me)
+        Return True
+    End Function
+
+    Private Function NewFormattedMeta(format As String, language As String) As BlockMeta
+        Dim f As String = BlockFormats.Normalize(format)
+        Dim bm As BlockMeta = NewBlockMeta(BlockKind.Text, BlockFormats.Extension(f))
+        bm.Format = f
+        If f = BlockFormats.Code Then bm.Language = If(language, CodeLanguages.LastUsed)
+        Return bm
+    End Function
 
     Public Sub AddTodoBlock(at As InsertPoint)
         If _meta.Locked Then Return
@@ -904,7 +987,7 @@ Friend Class NoteCard
     Private Sub DeleteBlock(host As BlockHost)
         If _meta.Locked Then Return
         If host.Editor IsNot Nothing AndAlso host.Editor.TextLength > 0 AndAlso Confirm IsNot Nothing Then
-            If Not Confirm.Invoke("Delete this text block?") Then Return
+            If Not Confirm.Invoke("Delete this " & BlockFormats.DisplayName(host.Format) & "?") Then Return
         End If
         If host.Editor Is _activeEditor Then _activeEditor = Nothing
         host.DeleteFiles()

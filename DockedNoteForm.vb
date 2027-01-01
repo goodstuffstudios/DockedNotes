@@ -71,6 +71,7 @@ Public Class DockedNoteForm
     Private _modalOpen As Boolean
     Private _zFixQueued As Boolean
     Private _miStartup As ToolStripMenuItem
+    Private _miMdShortcuts As ToolStripMenuItem
     Private _miManual As ToolStripMenuItem
     Private _miClickStrip, _miClickTab, _miHoverStrip, _miHoverTab As ToolStripMenuItem
     Private _hoverMenu As ToolStripMenuItem
@@ -169,6 +170,7 @@ Public Class DockedNoteForm
 
         AppPaths.MigrateLegacyData()
         _settings = AppSettings.Load()
+        CodeLanguages.LastUsed = If(_settings.LastCodeLanguage, "")
         ' Colour pickers opened from a text block run through the same guard as every other dialog.
         NoteEditor.DialogRunner = Function(show As Func(Of Color?)) RunModal(show)
         _ignoreMouseUntil = DateTime.UtcNow.AddSeconds(If(_startupLaunch, 6, 1))
@@ -1434,7 +1436,8 @@ Public Class DockedNoteForm
         _miCloseTray = MenuItem("Close button hides to tray", Sub() Change(Sub() _settings.CloseToTray = Not _settings.CloseToTray))
         _miRemember = MenuItem("Remember position", Sub() Change(Sub() _settings.RememberPosition = Not _settings.RememberPosition))
         _miStartup = MenuItem("Start with Windows", AddressOf ToggleStartup)
-        _menu.Items.AddRange(New ToolStripItem() {_miSnap, _miAutoHide, _miManual, _miRounded, _miTaskbar, _miCloseTray, _miRemember, _miStartup})
+        _miMdShortcuts = MenuItem("Markdown shortcuts while typing", Sub() Change(Sub() _settings.MarkdownShortcuts = Not _settings.MarkdownShortcuts))
+        _menu.Items.AddRange(New ToolStripItem() {_miSnap, _miAutoHide, _miManual, _miRounded, _miTaskbar, _miCloseTray, _miRemember, _miStartup, _miMdShortcuts})
         _menu.Items.Add(New ToolStripSeparator())
 
         ' protect notes submenu
@@ -1488,6 +1491,7 @@ Public Class DockedNoteForm
         _miCloseTray.Checked = _settings.CloseToTray
         _miRemember.Checked = _settings.RememberPosition
         _miStartup.Checked = StartupManager.IsEnabled()
+        _miMdShortcuts.Checked = _settings.MarkdownShortcuts
         _miClickStrip.Checked = Not _settings.StripClickTabOnly
         _miClickTab.Checked = _settings.StripClickTabOnly
         _miHoverStrip.Checked = Not _settings.StripHoverTabOnly
@@ -1536,6 +1540,7 @@ Public Class DockedNoteForm
         'End If
 
         Opacity = Math.Max(0.3R, Math.Min(1.0R, _settings.Opacity))
+        NoteEditor.MarkdownShortcuts = _settings.MarkdownShortcuts
 
         Dim wantTopMost As Boolean = (_settings.Layer = WindowLayer.TopMost)
         If TopMost <> wantTopMost Then
@@ -1697,6 +1702,7 @@ Public Class DockedNoteForm
     End Sub
 
     Private Sub SaveState()
+        _settings.LastCodeLanguage = CodeLanguages.LastUsed
         If WindowState = FormWindowState.Normal AndAlso Not _autoHidden AndAlso Visible Then
             _shownBounds = Bounds
         End If

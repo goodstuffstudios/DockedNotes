@@ -49,7 +49,9 @@ Friend NotInheritable Class DropImport
 
     Public Shared ReadOnly TextExtensions As String() = {
         ".txt", ".text", ".md", ".markdown", ".log", ".csv", ".tsv", ".json", ".xml",
-        ".ini", ".cfg", ".conf", ".yaml", ".yml", ".rtf"}
+        ".ini", ".cfg", ".conf", ".yaml", ".yml", ".rtf",
+        ".cs", ".vb", ".py", ".js", ".mjs", ".ts", ".tsx", ".jsx", ".sql", ".ps1", ".psm1", ".sh", ".bash",
+        ".c", ".h", ".cpp", ".hpp", ".cc", ".java", ".go", ".rs", ".css", ".scss", ".html", ".htm", ".xaml"}
 
     ' Other names browsers give JPEG files; the bytes are checked, not the name.
     Private Shared ReadOnly JpegAliases As String() = {".jfif", ".jpe", ".pjpeg", ".pjp"}
@@ -153,7 +155,7 @@ Friend NotInheritable Class DropImport
                     items.Add(New DropItem() With {.Kind = DropItemKind.ImageFile, .SourceFile = f})
                 ElseIf IsTextFile(f) Then
                     Dim t As String = ReadTextFile(f)
-                    If Not String.IsNullOrEmpty(t) Then items.Add(New DropItem() With {.Kind = DropItemKind.Text, .Text = t})
+                    If Not String.IsNullOrEmpty(t) Then items.Add(New DropItem() With {.Kind = DropItemKind.Text, .Text = t, .SourceFile = f})
                 End If
             Next
             Return items

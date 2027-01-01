@@ -9,8 +9,9 @@ Imports System.Windows.Forms
 '  - Ctrl+B / Ctrl+I / Ctrl+U are handled explicitly (Ctrl+I is the Tab control code).
 '  - Pastes plain text, or asks for an image block when the clipboard holds a picture.
 '  - Forwards the mouse wheel to the note list.
+'  - Code, Markdown source and Markdown shortcuts: see EditorFormats.vb.
 ' =============================================================
-Friend Class NoteEditor
+Partial Friend Class NoteEditor
     Inherits RichTextBox
 
     Public Event PasteImageRequested As EventHandler
@@ -220,6 +221,7 @@ Friend Class NoteEditor
         txtColorMenu.DropDownItems.Add(New ToolStripSeparator())
         txtColorMenu.DropDownItems.Add("Custom...", Nothing, Sub() PickCustomColor(False))
         m.Items.Add(txtColorMenu)
+        _richOnlyItems.Add(txtColorMenu)
 
         Dim hlColorMenu As New ToolStripMenuItem("Highlight")
         Dim hlColors As (String, Color)() = {
@@ -237,18 +239,19 @@ Friend Class NoteEditor
         hlColorMenu.DropDownItems.Add(New ToolStripSeparator())
         hlColorMenu.DropDownItems.Add("Custom...", Nothing, Sub() PickCustomColor(True))
         m.Items.Add(hlColorMenu)
+        _richOnlyItems.Add(hlColorMenu)
 
-        m.Items.Add("Clear all colors and highlights",
+        _richOnlyItems.Add(m.Items.Add("Clear all colors and highlights",
         Nothing,
-        Sub() ClearAllFormatting())
+        Sub() ClearAllFormatting()))
 
         m.Items.Add("Undo",
         Nothing,
-        Sub() If CanUndo Then Undo())
+        Sub() DoUndo())
 
         m.Items.Add("Redo",
         Nothing,
-        Sub() Redo())
+        Sub() DoRedo())
 
         m.Items.Add(New ToolStripSeparator())
 
@@ -262,21 +265,21 @@ Friend Class NoteEditor
 
         m.Items.Add("Paste",
         Nothing,
-        Sub() Paste())
+        Sub() PasteFromMenu())
 
         m.Items.Add(New ToolStripSeparator())
 
-        m.Items.Add("Bold",
+        _boldItem = m.Items.Add("Bold",
         Nothing,
         Sub() ToggleStyle(FontStyle.Bold))
 
-        m.Items.Add("Italic",
+        _italicItem = m.Items.Add("Italic",
         Nothing,
         Sub() ToggleStyle(FontStyle.Italic))
 
-        m.Items.Add("Underline",
+        _richOnlyItems.Add(m.Items.Add("Underline",
         Nothing,
-        Sub() ToggleStyle(FontStyle.Underline))
+        Sub() ToggleStyle(FontStyle.Underline)))
 
         m.Items.Add(New ToolStripSeparator())
 
@@ -298,6 +301,7 @@ Friend Class NoteEditor
         Nothing,
         Sub() SelectAll())
 
+        AddHandler m.Opening, Sub(s, e) SyncFormatMenu()
         ContextMenuStrip = m
 
     End Sub
@@ -391,8 +395,10 @@ Friend Class NoteEditor
 
     ' Positions stored for the old text are meaningless after an edit.
     Protected Overrides Sub OnTextChanged(e As EventArgs)
+        If _colouring Then Return           ' syntax colours are not an edit
         MyBase.OnTextChanged(e)
         If _hlActive Then ClearMatches()
+        AfterTextChanged()
     End Sub
 
     Private Sub PaintMatches(clip As Rectangle)
@@ -426,6 +432,10 @@ Friend Class NoteEditor
 
     Friend Sub ToggleStyle(style As FontStyle)
         If [ReadOnly] Then Return
+        If _plainMode Then
+            WrapForStyle(style)             ' Markdown source: ** or * around the selection; code: nothing
+            Return
+        End If
         Dim current As Font = If(SelectionFont, Font)
         Dim wasOn As Boolean = (current.Style And style) = style
         Dim newStyle As FontStyle = If(wasOn, current.Style And Not style, current.Style Or style)
@@ -436,6 +446,7 @@ Friend Class NoteEditor
     End Sub
 
     Protected Overrides Function ProcessCmdKey(ByRef msg As Message, keyData As Keys) As Boolean
+        If HandleFormatKeys(keyData) Then Return True
         If Not [ReadOnly] Then
             Select Case keyData
                 Case Keys.Control Or Keys.B
@@ -462,6 +473,7 @@ Friend Class NoteEditor
     End Function
 
     Protected Overrides Sub WndProc(ByRef m As Message)
+        If _plainMode Then NoteEditMessage(m.Msg)     ' where typed or pasted text goes in (syntax colours)
         If m.Msg = NativeMethods.WM_MOUSEWHEEL Then
             If ForwardWheel Then
                 Dim host As Control = Parent
@@ -2204,7 +2216,7 @@ End Class
 ' =============================================================
 ' One block of a note: a drag grip + either a text editor or an image.
 ' =============================================================
-Friend Class BlockHost
+Partial Friend Class BlockHost
     Inherits Control
 
     Private Const ReadOnlyTag As String = "ro"
@@ -2239,8 +2251,7 @@ Friend Class BlockHost
     Private _todo As TodoView
     Private _menu As ContextMenuStrip
     Private _unpairItem As ToolStripMenuItem
-    Private _addBesideText As ToolStripMenuItem
-    Private _addBesideImage As ToolStripMenuItem
+    Private _addBeside As ToolStripMenuItem
     Private _contentH As Integer
     Private _dirty As Boolean
     Private _locked As Boolean
@@ -2263,7 +2274,6 @@ Friend Class BlockHost
     Private ReadOnly _labelFont As New Font("Segoe UI", 8.0F, FontStyle.Italic)
     Private _labelClickFilter As IMessageFilter
 
-    Private _addBesideTodo As ToolStripMenuItem
 
     Private Const EM_REQUESTRESIZE As Integer = &H41A
     Private _lastWidth As Integer = -1
@@ -2305,7 +2315,11 @@ Friend Class BlockHost
             .BorderStyle = BorderStyle.None, .BackColor = back, .ForeColor = Color.FromArgb(55, 50, 40),
             .Font = New Font("Segoe UI", 10.0F), .WordWrap = True, .AcceptsTab = True, .DetectUrls = False,
             .ScrollBars = RichTextBoxScrollBars.None, .HideSelection = False, .[ReadOnly] = _locked}
-        LoadText()
+        If IsPlainFormat Then
+            SetUpPlainEditor(back)             ' code or Markdown block (EditorFormats.vb)
+        Else
+            LoadText()
+        End If
         If Math.Abs(zoom - 1.0F) > 0.01F Then _editor.ZoomFactor = zoom
 
         AddHandler _editor.ContentsResized,
@@ -2334,11 +2348,13 @@ Friend Class BlockHost
         End Sub
         AddHandler _editor.TextChanged,
             Sub(s, e)
+                If _suppressDirty Then Return          ' a Markdown block switching between preview and source
                 _dirty = True
                 RaiseEvent TextEdited(Me, EventArgs.Empty)
             End Sub
         AddHandler _editor.FormatEdited,
             Sub(s, e)
+                If _suppressDirty Then Return
                 _dirty = True
                 RaiseEvent TextEdited(Me, EventArgs.Empty)
             End Sub
@@ -2451,6 +2467,7 @@ Friend Class BlockHost
             If _topBar IsNot Nothing Then _topBar.InkColor = value
             If _botBar IsNot Nothing Then _botBar.InkColor = value
             If _sb IsNot Nothing Then _sb.InkColor = value
+            If _strip IsNot Nothing Then _strip.InkColor = value
             Invalidate()
         End Set
     End Property
@@ -2465,9 +2482,9 @@ Friend Class BlockHost
                 Dim body As Integer = If(_expanded,
                                          Math.Min(ExpandedMax, Math.Max(Dpi.S(26), _contentH + Dpi.S(4))),
                                          CollapsedBody + Dpi.S(4))
-                Return body + 2 * BarHeight
+                Return body + 2 * BarHeight + StripH
             End If
-            Return Math.Max(Dpi.S(26), _contentH + Dpi.S(4))
+            Return Math.Max(Dpi.S(26), _contentH + Dpi.S(4)) + StripH
         End Get
     End Property
 
@@ -2475,6 +2492,7 @@ Friend Class BlockHost
         _locked = locked
         If _editor IsNot Nothing Then _editor.[ReadOnly] = locked
         If _todo IsNot Nothing Then _todo.SetLocked(locked)
+        ApplyFormatLock(locked)
     End Sub
 
     Public Sub ApplyBack(back As Color)
@@ -2485,6 +2503,7 @@ Friend Class BlockHost
         If _sb IsNot Nothing Then _sb.BackColor = back
         If _topBar IsNot Nothing Then _topBar.BackColor = back
         If _botBar IsNot Nothing Then _botBar.BackColor = back
+        ApplyFormatBack(back)
         Invalidate()
     End Sub
 
@@ -2502,7 +2521,10 @@ Friend Class BlockHost
             IO.Directory.CreateDirectory(AppPaths.NotesFolder)
             Dim path As String = AppPaths.NotePath(_meta.FileName)
 
-            If _editor IsNot Nothing Then
+            If _editor IsNot Nothing AndAlso IsPlainFormat Then
+                ' Code and Markdown: UTF-8 text, written in the current protection mode.
+                NoteCrypto.WriteAllBytes(path, BlockFormats.EncodeText(PlainContent()))
+            ElseIf _editor IsNot Nothing Then
                 ' Same RTF bytes as SaveFile(path), written in the current protection mode.
                 Using ms As New IO.MemoryStream()
                     _editor.SaveFile(ms, RichTextBoxStreamType.RichText)
@@ -2707,27 +2729,30 @@ Friend Class BlockHost
 
         If _sb Is Nothing Then Return
 
+        ' A code block's language strip sits on top; everything else is laid out below it.
+        Dim top As Integer = StripH
+        If _strip IsNot Nothing Then _strip.SetBounds(_gripWidth, 0, w, top)
         ' While another block is being dragged every row is squeezed small: no bars then.
-        Dim showBars As Boolean = IsLong AndAlso Height >= Dpi.S(70)
+        Dim showBars As Boolean = IsLong AndAlso Height >= Dpi.S(70) + top
         Dim barH As Integer = If(showBars, BarHeight, 0)
         ' The scrollbar's width is reserved for any long block (visible or not) so the text
         ' never re-wraps just because the scrollbar appears.
         Dim sbW As Integer = If(IsLong, ScrollWidth, 0)
-        Dim viewH As Integer = Math.Max(10, Height - 2 * barH)
+        Dim viewH As Integer = Math.Max(10, Height - top - 2 * barH)
         If showBars Then
             ' Each block sizes ITSELF. A taller neighbour in the same row must not stretch this block's
             ' text area: that made its Show more / Show less look like they belonged to the other block.
             Dim own As Integer = If(_expanded,
                                     Math.Min(ExpandedMax, Math.Max(Dpi.S(26), _contentH + Dpi.S(4))),
                                     CollapsedBody + Dpi.S(4))
-            viewH = Math.Max(10, Math.Min(own, Height - 2 * barH))
+            viewH = Math.Max(10, Math.Min(own, Height - top - 2 * barH))
         End If
 
-        _editor.SetBounds(_gripWidth, barH, Math.Max(10, w - sbW), viewH)
-        _sb.SetBounds(_gripWidth + w - sbW, barH, sbW, viewH)
+        _editor.SetBounds(_gripWidth, top + barH, Math.Max(10, w - sbW), viewH)
+        _sb.SetBounds(_gripWidth + w - sbW, top + barH, sbW, viewH)
 
-        _topBar.SetBounds(_gripWidth, 0, w, BarHeight)
-        _botBar.SetBounds(_gripWidth, barH + viewH, w, BarHeight)
+        _topBar.SetBounds(_gripWidth, top, w, BarHeight)
+        _botBar.SetBounds(_gripWidth, top + barH + viewH, w, BarHeight)
         _topBar.PointsUp = _expanded
         _botBar.PointsUp = _expanded
         _topBar.Visible = showBars
@@ -2933,7 +2958,7 @@ Friend Class BlockHost
     ''' <summary>Lets the owning list receive drops that land on this block or its content.</summary>
     Friend Sub HookDrag(enter As DragEventHandler, over As DragEventHandler,
                         drop As DragEventHandler, leave As EventHandler)
-        For Each c As Control In New Control() {Me, _editor, _picture, _sb, _topBar, _botBar}
+        For Each c As Control In New Control() {Me, _editor, _picture, _sb, _topBar, _botBar, _strip}
             If c Is Nothing Then Continue For
             c.AllowDrop = True
             AddHandler c.DragEnter, enter
@@ -2950,6 +2975,7 @@ Friend Class BlockHost
     ''' </summary>
     Friend Function TryGetDropCaret(screenPt As Point, ByRef index As Integer, ByRef caret As Rectangle) As Boolean
         If _editor Is Nothing OrElse _locked OrElse Not _editor.Visible OrElse Not _editor.IsHandleCreated Then Return False
+        If IsMarkdown AndAlso Not _mdEditing Then Return False     ' the preview isn't the text: drop a new block instead
         Dim p As Point = _editor.PointToClient(screenPt)
         If Not _editor.ClientRectangle.Contains(p) Then Return False
 
@@ -2985,6 +3011,10 @@ Friend Class BlockHost
     ''' <summary>Fills a new, empty text block with dropped text.</summary>
     Friend Sub SetInitialText(text As String)
         If _editor Is Nothing OrElse String.IsNullOrEmpty(text) Then Return
+        If IsPlainFormat Then
+            SetInitialPlainText(text)
+            Return
+        End If
         _editor.Text = text
         _editor.Select(0, 0)
     End Sub
@@ -3055,13 +3085,10 @@ Friend Class BlockHost
         _unpairItem = AddItem("Move to its own row", Sub() RaiseEvent UnpairRequested(Me))
         _menu.Items.Add(New ToolStripSeparator())
 
-        AddItem("Add text block below", Sub() RaiseEvent AddRequested(Me, BlockKind.Text, False))
-        AddItem("Add image below...", Sub() RaiseEvent AddRequested(Me, BlockKind.Image, False))
-        _addBesideText = AddItem("Add text block to the right", Sub() RaiseEvent AddRequested(Me, BlockKind.Text, True))
-        _addBesideImage = AddItem("Add image to the right...", Sub() RaiseEvent AddRequested(Me, BlockKind.Image, True))
-        AddItem("Add to-do list below", Sub() RaiseEvent AddRequested(Me, BlockKind.ToDo, False))
-        _addBesideTodo = AddItem("Add to-do list to the right", Sub() RaiseEvent AddRequested(Me, BlockKind.ToDo, True))
+        AddKindsMenu("Add below", False)
+        _addBeside = AddKindsMenu("Add to the right", True)
         _pasteItem = AddItem("Paste below", Sub() RaiseEvent PasteRequested(Me, EventArgs.Empty))
+        If _editor IsNot Nothing Then BuildFormatMenuItems()       ' Turn into text / code / Markdown
 
 
         _menu.Items.Add(New ToolStripSeparator())
@@ -3079,9 +3106,7 @@ Friend Class BlockHost
             _removeLabelItem.Visible = has
         End If
         _unpairItem.Visible = Not String.IsNullOrEmpty(_meta.RowId)
-        _addBesideText.Visible = canBeside
-        _addBesideImage.Visible = canBeside
-        _addBesideTodo.Visible = canBeside
+        _addBeside.Visible = canBeside
         For Each it As ToolStripItem In _menu.Items
             Dim alwaysOn As Boolean = TypeOf it.Tag Is String AndAlso CStr(it.Tag) = ReadOnlyTag
             it.Enabled = alwaysOn OrElse Not _locked
@@ -3534,6 +3559,18 @@ Friend Class BlockList
         _slide.Remove(host)
         Controls.Remove(host)
         NormalizeRows()
+        DoLayout()
+    End Sub
+
+    ''' <summary>Puts a new host in the place of an old one (a block turned into another format).</summary>
+    Public Sub ReplaceHost(oldHost As BlockHost, newHost As BlockHost)
+        Dim i As Integer = _hosts.IndexOf(oldHost)
+        If i < 0 Then Return
+        _final.Remove(oldHost)
+        _slide.Remove(oldHost)
+        Controls.Remove(oldHost)
+        Attach(newHost)
+        _hosts(i) = newHost
         DoLayout()
     End Sub
 

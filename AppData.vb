@@ -137,6 +137,10 @@ Public Class AppSettings
     Public Property RoundedCorners As Boolean = True
     Public Property CloseToTray As Boolean = False
     Public Property RememberPosition As Boolean = True
+    ''' <summary>"# ", "- ", **bold** and similar Markdown shortcuts while typing in text blocks.</summary>
+    Public Property MarkdownShortcuts As Boolean = True
+    ''' <summary>Language the next new code block starts with.</summary>
+    Public Property LastCodeLanguage As String = ""
     Public Property DockPosition As DockPosition = DockPosition.Free
     Public Property HasBounds As Boolean = False
     Public Property X As Integer
@@ -156,7 +160,7 @@ Public Class AppSettings
     End Sub
 End Class
 
-''' <summary>One piece of content inside a note: a rich-text block or an image.</summary>
+''' <summary>One piece of content inside a note: a text block (rich text, code or Markdown), a to-do list or an image.</summary>
 Public Class BlockMeta
     Public Property Id As String = Guid.NewGuid().ToString("N").Substring(0, 8)
     Public Property Kind As BlockKind = BlockKind.Text
@@ -171,6 +175,13 @@ Public Class BlockMeta
     Public Property WidthWeight As Single = 1.0F
     ''' <summary>Short caption of an image block (empty = none).</summary>
     Public Property Label As String = ""
+    ''' <summary>
+    ''' Text blocks only: "" = rich text (.rtf), "code" or "markdown" (UTF-8 text files).
+    ''' Kept apart from Kind so older versions still read the list of notes.
+    ''' </summary>
+    Public Property Format As String = ""
+    ''' <summary>Code blocks: language for syntax colours ("" = plain text).</summary>
+    Public Property Language As String = ""
 End Class
 
 Public Class NoteMeta

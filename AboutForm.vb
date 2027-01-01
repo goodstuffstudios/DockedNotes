@@ -78,7 +78,7 @@ Friend Class AboutForm
 
         _readme.AppendText(vbLf)
         Dim footerStart As Integer = _readme.TextLength
-        Dim footerText As String = $"Built and maintained by Chief-Ozif, {Date.Now.Year}" & vbLf & "https://github.com/Chief-Ozif"
+        Dim footerText As String = $"Built and maintained by goodstuffstudios, {Date.Now.Year}" & vbLf & "https://github.com/goodstuffstudios"
 
         _readme.AppendText(footerText)
         _readme.Select(footerStart, footerText.Length)
@@ -176,11 +176,11 @@ Friend Class AboutForm
             "You don't have to save manually, your work saves automatically the moment you pause typing.")
 
         Heading("Blocks, to-do lists, images and note options")
-        Bullets("A note is a stack of blocks: text blocks, to-do lists, and image blocks. Use the + in a note header (or right-click any block's grip) to add one.",
+        Bullets("A note is a stack of blocks: text blocks, code blocks, Markdown blocks, to-do lists, and image blocks. Use the + in a note header (or right-click any block's grip) to add one.",
             "To-do lists give you clickable checkboxes that match your note's accent colour. Press Enter while typing to add a new task below, Backspace on an empty line to remove it, or use the Up and Down arrows to jump between items.",
 "Add images (PNG, JPEG, GIF, BMP and WebP, including animated GIF and WebP) from a file, from the clipboard, by dragging image files onto the note, or by dragging a picture straight out of your web browser.",
             "Paste straight into a note: click its header and press Ctrl+V, or right-click the header or an empty part of a block and choose Paste. Copied pictures, image files, text files and text each become their own block, at the end of the note or right below the block you clicked.",
-            "Drag text files (.txt, .md, .csv, .rtf and similar) or selected text from another app onto a note. Drop it on the words of a text block to insert it right there; drop it anywhere else (beside, above or below a block) to get a new text block.",
+            "Drag text files (.txt, .md, .csv, .rtf and similar) or selected text from another app onto a note. Drop it on the words of a text block to insert it right there; drop it anywhere else (beside, above or below a block) to get a new text block. A dropped .md file becomes a Markdown block, and a code file (.cs, .py, .js, .sql and similar) becomes a code block in its language.",
             "Place up to three blocks side by side. Drag the thin divider between columns to resize them, or double-click it to even them out.",
             "Double-click an image or GIF to view it full size. Drag an image directly out of a note block or the full-size viewer into another application, or right-click it to copy or save a copy to disk.",
             "Right-click an image block and choose Add label... to give it a short caption (which is also used as the default filename when saving); click the caption later to edit it.",
@@ -191,7 +191,7 @@ Friend Class AboutForm
             "Drop on the middle of another block to swap places with it; the other block slides into the gap as you go.",
             "Hover the top or bottom edge of a block to start a new row above or below it, or its right edge to create a new column beside it. A line shows where it will land.",
             "Use the top edge of the first block or the bottom edge of the last block to move a block to the very start or end. Press Esc while dragging to cancel and put everything back.",
-            "Right-click the grip area for more: move row up or down, move to its own row, add a text block, to-do list, or image below or beside, or paste what you copied right below.")
+            "Right-click the grip area for more: move row up or down, move to its own row, add a block below or to the right, paste what you copied right below, or turn a text block into a code or Markdown block (and back).")
 
         Heading("Long text")
         Bullets("A text block with a lot of text shows a fixed-height window of it, with a slim scrollbar on the right.",
@@ -204,6 +204,25 @@ Friend Class AboutForm
             "Text Color and Highlight each offer a few ready-made colours plus Custom... to pick any colour you like. Select the text first, then choose the colour.",
             "Choose Default (text) or None (highlight) to remove a colour again, or Clear all colors and highlights to wipe every manual colour from that block's text in one go.",
             "Right-click inside a to-do item for quick editing tools (cut, copy, paste, undo) or to search for your selected text.")
+
+        Heading("Markdown shortcuts")
+        Bullets("While you type in a text block, a few Markdown marks format the text for you: # and a space make a heading (## and ### for smaller ones), - or * and a space start a bullet list, 1. and a space a numbered list, and > and a space a quote.",
+            "Wrap words in ** for bold, * or _ for italic, ` for code and ~~ for strikethrough: the marks disappear as you type the closing one.",
+            "Press Enter on an empty list item or quote to end it. Pressing Ctrl+Z straight after a shortcut puts back the marks exactly as you typed them.",
+            "Don't want them? Untick Markdown shortcuts while typing in the settings menu.")
+
+        Heading("Code blocks")
+        Bullets("A code block uses a fixed-width font and colours code by language: C#, VB.NET, Python, JavaScript, TypeScript, JSON, SQL, HTML, XML, CSS, PowerShell, Bash, C, C++, Java, Go, Rust, YAML or plain text. Click the language name above the code to change it. A new code block starts with the language you picked last.",
+            "Copy, on the right of that strip, copies the whole code (or just the selection).",
+            "Tab indents, and with several lines selected it indents them all; Shift+Tab takes the indent away. Enter keeps the indent of the line above.",
+            "Code is saved as a plain UTF-8 text file, so what you paste is exactly what you get back.")
+
+        Heading("Markdown blocks")
+        Bullets("A Markdown block keeps your Markdown text as it is and shows it formatted: headings, bold, italic, strikethrough, lists, task lists, quotes, links, tables, horizontal rules and code blocks with colours.",
+            "Click the block to edit the Markdown text (the caret lands on the line you clicked), and click anywhere else to see it formatted again.",
+            "While editing, Enter continues a list, Tab and Shift+Tab indent list items, and Ctrl+B and Ctrl+I put ** or * around the selected words.",
+            "Ctrl+click a link in the formatted view to open it in your browser.",
+            "The block is saved as a plain .md file, so you can open it in any Markdown app.")
 
         Heading("Searching your notes")
         Bullets("Press Ctrl+F (or click the magnifier) and start typing. Notes without a match hide, and every match across your titles, text blocks, and to-do lists is marked in yellow.",
@@ -224,7 +243,9 @@ Friend Class AboutForm
         Bullets("Ctrl+N  -  Create a new note",
             "Ctrl+F  -  Search across your notes (press Esc to close search)",
             "Enter / Shift+Enter or F3 / Shift+F3  -  Next / previous search match",
-            "Ctrl+B / Ctrl+I / Ctrl+U  -  Bold, italic, and underline",
+            "Ctrl+B / Ctrl+I / Ctrl+U  -  Bold, italic, and underline (in Markdown text, ** or * around the selection)",
+            "Ctrl+Z / Ctrl+Y  -  Undo and redo",
+            "Tab / Shift+Tab (inside a code or Markdown block)  -  Indent or unindent the line or the selected lines",
             "Ctrl+V  -  Paste into a text block while typing, or click a note header first to paste anything you copied as new blocks",
             "Enter / Backspace / Up / Down (inside a to-do list)  -  Add, remove, or move between tasks")
 
@@ -270,10 +291,11 @@ Friend Class AboutForm
             "If an administrator resets your Windows password (rather than you changing it yourself), notes protected with your Windows account may no longer open. If that could happen to you, choose the password option instead.")
 
         Heading("Your data stays yours")
-        Body("Your notes are saved locally as standard .rtf files, .todo checklists, and images, alongside your application settings and index, right here:" & vbLf & AppPaths.Root & vbLf &
+        Body("Your notes are saved locally as standard .rtf files, .txt files for code blocks, .md files for Markdown blocks, .todo checklists, and images, alongside your application settings and index, right here:" & vbLf & AppPaths.Root & vbLf &
          "Nothing is uploaded to the cloud; everything stays on your PC. Back up your notes anytime simply by copying that folder. " &
          "Notes from the earlier EdgeNotes name are copied over automatically the first time DockedNotes starts.")
-        Bullets("With Protect notes on, the note files and the note list are encrypted. settings.json (window position, theme and other settings, no note content) stays readable.",
+        Bullets("Code and Markdown blocks are protected like every other block.",
+            "With Protect notes on, the note files and the note list are encrypted. settings.json (window position, theme and other settings, no note content) stays readable.",
             "A backup of a password-protected folder opens on any PC with your password, as long as you copy the whole folder, including protection.json.",
             "A backup protected with your Windows account only opens under the same Windows account on the same PC. Before you reinstall Windows or move to a new PC, turn protection off or switch to a password, then make your copy.")
 
